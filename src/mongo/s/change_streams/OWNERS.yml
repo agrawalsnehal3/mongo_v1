@@ -1,0 +1,6 @@
+version: 1.0.0
+filters:
+  # The logic in this folder implements the routing logic behind V2 $changeStream.
+  - "*":
+    approvers:
+      - 10gen/query-execution-change-streams

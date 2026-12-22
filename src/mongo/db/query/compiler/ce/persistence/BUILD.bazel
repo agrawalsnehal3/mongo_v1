@@ -1,0 +1,224 @@
+load("//bazel:mongo_src_rules.bzl", "idl_generator", "mongo_cc_library", "mongo_cc_unit_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(
+    glob([
+        "*.h",
+        "*.cpp",
+    ]),
+)
+
+mongo_cc_library(
+    name = "persistent_stats_manager",
+    hdrs = [
+        "persistent_stats_manager.h",
+    ],
+    deps = [
+        "//src/mongo:base",
+        "//src/mongo/db:server_base",
+        "//src/mongo/db/query:query_knobs",
+    ],
+)
+
+mongo_cc_library(
+    name = "psame_task",
+    hdrs = [
+        "psame_task.h",
+    ],
+    deps = [
+        "//src/mongo:base",
+    ],
+)
+
+mongo_cc_library(
+    name = "refresh_collection_stats_task",
+    hdrs = [
+        "refresh_collection_stats_task.h",
+    ],
+    deps = [
+        ":psame_task",
+        "//src/mongo:base",
+    ],
+)
+
+mongo_cc_library(
+    name = "psame_staleness_tracker",
+    srcs = [
+        "psame_staleness_tracker.cpp",
+    ],
+    hdrs = [
+        "psame_staleness_tracker.h",
+    ],
+    deps = [
+        ":persistent_stats_manager",
+        ":psame_queue",
+        ":refresh_collection_stats_task",
+        "//src/mongo/db:commands",
+        "//src/mongo/db:service_context",
+        "//src/mongo/db/shard_role",
+    ],
+)
+
+mongo_cc_unit_test(
+    name = "psame_staleness_tracker_test",
+    srcs = [
+        "psame_staleness_tracker_test.cpp",
+    ],
+    tags = ["mongo_unittest_first_group"],
+    deps = [
+        ":psame_staleness_tracker",
+        "//src/mongo/db:commands",
+        "//src/mongo/db/query/compiler/ce/sampling:sampling_test_utils",
+        "//src/mongo/db/shard_role/shard_catalog:catalog_test_fixture",
+        "//src/mongo/unittest",
+    ],
+)
+
+mongo_cc_library(
+    name = "psame_task_executor",
+    srcs = [
+        "psame_task_executor.cpp",
+    ],
+    hdrs = [
+        "psame_task_executor.h",
+    ],
+    deps = [
+        ":psame_task",
+        ":refresh_collection_stats_task",
+        # For the persistent stats managers the executor forwards tasks to.
+        "//src/mongo/db:query_exec",
+    ],
+)
+
+mongo_cc_unit_test(
+    name = "psame_task_executor_test",
+    srcs = [
+        "psame_task_executor_test.cpp",
+    ],
+    tags = ["mongo_unittest_sixth_group"],
+    deps = [
+        ":psame_task_executor",
+        "//src/mongo/db:query_exec",
+        "//src/mongo/db:service_context_test_fixture",
+        "//src/mongo/unittest",
+    ],
+)
+
+mongo_cc_library(
+    name = "psame_queue",
+    srcs = [
+        "psame_queue.cpp",
+    ],
+    hdrs = [
+        "psame_queue.h",
+    ],
+    deps = [
+        ":psame_task",
+        "//src/mongo:base",
+        "//src/mongo/db:service_context",
+        "//src/mongo/db/commands/server_status:server_status_metric",
+    ],
+)
+
+mongo_cc_library(
+    name = "psame_worker",
+    srcs = [
+        "psame_worker.cpp",
+    ],
+    hdrs = [
+        "psame_worker.h",
+    ],
+    deps = [
+        ":psame_queue",
+        ":psame_task_executor",
+        "//src/mongo/db:service_context",
+        "//src/mongo/db/admission/execution_control:execution_admission_context",
+    ],
+)
+
+mongo_cc_unit_test(
+    name = "psame_worker_test",
+    srcs = [
+        "psame_worker_test.cpp",
+    ],
+    tags = ["mongo_unittest_sixth_group"],
+    deps = [
+        ":psame_worker",
+        "//src/mongo/db:service_context_test_fixture",
+        "//src/mongo/db/admission/execution_control:execution_admission_context",
+        "//src/mongo/unittest",
+    ],
+)
+
+mongo_cc_unit_test(
+    name = "psame_queue_test",
+    srcs = [
+        "psame_queue_test.cpp",
+    ],
+    tags = ["mongo_unittest_second_group"],
+    deps = [
+        ":psame_queue",
+        "//src/mongo/db:service_context_test_fixture",
+        "//src/mongo/db/commands/server_status:server_status_metric",
+        "//src/mongo/unittest",
+    ],
+)
+
+idl_generator(
+    name = "persistent_stats_config_gen",
+    src = "persistent_stats_config.idl",
+    hdrs = [
+        "persistent_stats_config_serialization.h",
+    ],
+    deps = [
+        "//src/mongo/db:basic_types_gen",
+    ],
+)
+
+mongo_cc_library(
+    name = "persistent_stats_config",
+    srcs = [
+        "persistent_stats_config_serialization.cpp",
+        "persistent_stats_config_update.cpp",
+        "persistent_stats_config_validation.cpp",
+        ":persistent_stats_config_gen",
+    ],
+    hdrs = [
+        "persistent_stats_config_serialization.h",
+        "persistent_stats_config_update.h",
+        "persistent_stats_config_validation.h",
+    ],
+    deps = [
+        "//src/mongo/db:server_base",
+        "//src/mongo/db:server_feature_flags",
+        "//src/mongo/db/query:query_knobs",
+    ],
+)
+
+mongo_cc_unit_test(
+    name = "persistent_stats_config_update_test",
+    srcs = [
+        "persistent_stats_config_update_test.cpp",
+    ],
+    tags = ["mongo_unittest_second_group"],
+    deps = [
+        ":persistent_stats_config",
+        "//src/mongo/unittest",
+    ],
+)
+
+mongo_cc_unit_test(
+    name = "persistent_stats_config_validation_test",
+    srcs = [
+        "persistent_stats_config_validation_test.cpp",
+    ],
+    tags = ["mongo_unittest_sixth_group"],
+    deps = [
+        ":persistent_stats_config",
+        "//src/mongo/db:server_base",
+        "//src/mongo/db:service_context_test_fixture",
+        "//src/mongo/unittest",
+        "//src/mongo/unittest:server_parameter_guard",
+    ],
+)

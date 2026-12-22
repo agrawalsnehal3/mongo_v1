@@ -1,0 +1,41 @@
+# Copyright (c) MongoDB, Inc.
+# SPDX-License-Identifier: SSPL-1.0
+global:
+    cpp_namespace: "mongo"
+    mod_visibility: private
+
+imports:
+    - "mongo/db/basic_types.idl"
+
+structs:
+    StatsBucket:
+        description: "Histogram bucket"
+        fields:
+            boundaryCount:
+                type: double
+            rangeCount:
+                type: double
+            rangeDistincts:
+                type: double
+            cumulativeCount:
+                type: double
+            cumulativeDistincts:
+                type: double
+
+    StatsHistogram:
+        description: "MaxDiff Histogram"
+        fields:
+            buckets:
+                type: array<StatsBucket>
+            bounds:
+                type: array<IDLAnyType>
+
+    StatsArrayHistogram:
+        description: "Array Histogram"
+        fields:
+            minHistogram:
+                type: StatsHistogram
+            maxHistogram:
+                type: StatsHistogram
+            uniqueHistogram:
+                type: StatsHistogram

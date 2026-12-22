@@ -1,0 +1,52 @@
+load(":generate_certificates.bzl", "generate_certificates")
+load(":generate_certificates_test.bzl", "generate_certificates_ibm_cross_tests", "generate_certificates_windows_cross_test")
+load(":main_certs_def.bzl", main_certs_def = "certs_def")
+load("//bazel/uv:defs.bzl", "dependency")
+load("@rules_python//python:defs.bzl", "py_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+generate_certificates(
+    name = "generate_main_certificates",
+    certs_def = main_certs_def,
+    certs_json_name = "main_certs.json",
+    static_inputs = glob(["static/**"]),
+)
+
+generate_certificates_windows_cross_test(
+    name = "generate_certificates_windows_cross_test",
+    target_under_test = ":generate_main_certificates",
+)
+
+generate_certificates_ibm_cross_tests(
+    name = "generate_certificates_ibm_cross_tests",
+)
+
+filegroup(
+    name = "static_certs",
+    srcs = glob(["static/**"]),
+)
+
+exports_files(
+    glob(["*.json"]),
+)
+
+py_binary(
+    name = "mkcert",
+    srcs = ["mkcert.py"],
+    main = "mkcert.py",
+    deps = [
+        dependency(
+            "cryptography",
+            group = "platform",
+        ),
+        dependency(
+            "ecdsa",
+            group = "testing",
+        ),
+        dependency(
+            "asn1crypto",
+            group = "testing",
+        ),
+    ],
+)

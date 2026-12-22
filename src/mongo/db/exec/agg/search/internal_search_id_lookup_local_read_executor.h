@@ -1,0 +1,54 @@
+// Copyright (c) MongoDB, Inc.
+// SPDX-License-Identifier: SSPL-1.0
+
+#pragma once
+
+#include "mongo/bson/bsonobj.h"
+#include "mongo/db/exec/single_doc_lookup/single_document_lookup_executor.h"
+#include "mongo/db/exec/single_doc_lookup/single_document_lookup_stats.h"
+#include "mongo/db/pipeline/search/document_source_internal_search_id_lookup.h"
+#include "mongo/db/query/plan_summary_stats.h"
+
+#include <vector>
+
+#include <boost/optional/optional.hpp>
+#include <boost/smart_ptr/intrusive_ptr.hpp>
+
+namespace mongo::exec::agg {
+
+/**
+ * Resolves an _id through a `$match` sub-pipeline, optionally followed by the view, using the
+ * stage's stashed acquisition. Always includes a shard filter to drop orphaned documents. Used
+ * alone when featureFlagSearchOptimizedIdLookup is off or the stage cannot apply the view;
+ * otherwise serves as the SBE executor's fallback. Never returns kNotHandled.
+ */
+class InternalSearchIdLookUpLocalReadExecutor final : public SingleDocumentLookupExecutor {
+public:
+    InternalSearchIdLookUpLocalReadExecutor(
+        boost::intrusive_ptr<DSInternalSearchIdLookUpCatalogResourceHandle> catalogResourceHandle,
+        boost::optional<std::vector<BSONObj>> viewPipeline,
+        exec::SingleDocumentLookupStatsRecorder recorder)
+        : _catalogResourceHandle(std::move(catalogResourceHandle)),
+          _viewPipeline(std::move(viewPipeline)),
+          _recorder(std::move(recorder)) {}
+
+    LookupResult performLookup(const boost::intrusive_ptr<ExpressionContext>& expCtx,
+                               const NamespaceString& nss,
+                               boost::optional<UUID> collectionUUID,
+                               const Document& documentKey,
+                               boost::optional<Timestamp> afterClusterTime) override;
+
+    void setPlanSummaryStatsSink(PlanSummaryStats* sink) override {
+        _planSummaryStatsSink = sink;
+    }
+
+private:
+    boost::intrusive_ptr<DSInternalSearchIdLookUpCatalogResourceHandle> _catalogResourceHandle;
+    boost::optional<std::vector<BSONObj>> _viewPipeline;
+    exec::SingleDocumentLookupStatsRecorder _recorder;
+
+    // Non-owning; owned by the stage. Stats are accumulated here when set.
+    PlanSummaryStats* _planSummaryStatsSink = nullptr;
+};
+
+}  // namespace mongo::exec::agg

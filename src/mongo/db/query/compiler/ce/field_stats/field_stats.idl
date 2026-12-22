@@ -1,0 +1,125 @@
+# Copyright (c) MongoDB, Inc.
+# SPDX-License-Identifier: SSPL-1.0
+global:
+    cpp_namespace: "mongo::ce"
+    mod_visibility: private
+
+imports:
+    - "mongo/db/basic_types.idl"
+    - "mongo/db/query/compiler/ce/field_stats/ndv_sketch.idl"
+    - "mongo/db/query/compiler/ce/field_stats/mcv_sketch.idl"
+    - "mongo/db/query/compiler/stats/stats_for_histograms.idl"
+
+structs:
+    TypeFrequency:
+        description: "SBE types and their corresponding frequencies"
+        strict: false
+        fields:
+            typeName:
+                type: string
+            count:
+                type: long
+                validator: {gte: 0}
+
+    BasicStatistics:
+        description: "Serialized representation of basic statistics for a single field"
+        strict: false
+        fields:
+            documentCount:
+                description: "Documents observed by the scan."
+                type: long
+                validator: {gte: 0}
+            trueCount:
+                type: long
+                validator: {gte: 0}
+            falseCount:
+                type: long
+                validator: {gte: 0}
+            nanCount:
+                type: long
+                validator: {gte: 0}
+            emptyArrayCount:
+                description: >-
+                    Documents whose value at the path is an empty array. These are also counted
+                    in nonScalarCount.
+                type: long
+                validator: {gte: 0}
+            missingCount:
+                type: long
+                validator: {gte: 0}
+            nonScalarCount:
+                description: >-
+                    Documents with an array along or an array/object at the path, which are
+                    excluded from typeCount and from the NDV and MCV sketches.
+                type: long
+                validator: {gte: 0}
+            typeCount:
+                type: array<TypeFrequency>
+
+    HistogramStatistics:
+        description: "Serialized representation of Histogram statistics for a key path"
+        strict: false
+        fields:
+            sampleRate:
+                type: double
+                validator: {gte: 0.0, lte: 1.0}
+            basicStatistics:
+                description: >-
+                    BasicStatistics calculated on the sampled data. This field will go  once we 
+                    start building histograms with MCV and NDV.
+                type: BasicStatistics
+            scalarHistogram:
+                type: StatsHistogram
+            arrayStatistics:
+                type: StatsArrayHistogram
+                optional: true
+
+    SingleFieldStatsDoc:
+        description: "Serialized representation of all collected statistics for a single field"
+        strict: false
+        fields:
+            _id:
+                type: string
+            schemaVersion:
+                type: int
+                validator: {gte: 1}
+            collectedAt:
+                type: date
+            collation:
+                type: Collation
+            basicStatistics:
+                type: BasicStatistics
+            ndvSketch:
+                type: NdvSketch
+                optional: true
+            mcvSketch:
+                type: McvSketch
+                optional: true
+            histogram:
+                type: HistogramStatistics
+                optional: true
+
+    CompoundFieldStatsDoc:
+        description: "Serialized representation of all collected statistics for a compound field"
+        strict: false
+        fields:
+            _id:
+                type: string
+            schemaVersion:
+                type: int
+                validator: {gte: 1}
+            collectedAt:
+                type: date
+            collation:
+                type: Collation
+            documentCount:
+                description: "Documents observed by the scan."
+                type: long
+                validator: {gte: 0}
+            ndvSketches:
+                # One sketch per null/missing folding variant, positionally keyed off the
+                # canonically sorted field paths: a single field persists exactly one strict
+                # sketch ($expr semantics, missing distinct from null); n >= 2 fields persist
+                # n + 2, the all-strict tuple sketch first, then per field the variant folding
+                # that field's missing values into null, followed by all-match (folding all fields).
+                type: array<NdvSketch>
